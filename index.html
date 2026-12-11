@@ -1,0 +1,1794 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RigForge 3D — Camera Rigs, Trusses & Curved Tubing CAD</title>
+  <meta name="claude:search" content="A browser-based parametric 3D CAD studio for building camera rigs, trusses and curved tubing. Add cheese plates, L-brackets, cages, cinema rods, magic arms, 2D and 3D trusses, mandrel-bent and spline pipes, and a wall-mounted PTZ bracket for one or three dome cameras with clearance warnings, then move, rotate and resize them with sliders in a dark three.js viewport. Shows estimated mass and envelope, and exports the assembly as JSON or binary STL for 3D printing or machining." />
+  <style>
+    :root {
+      --bg-dark: #0f1217;
+      --panel-bg: #171c24;
+      --panel-border: #262e3b;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --text-main: #e2e8f0;
+      --text-muted: #94a3b8;
+      --danger: #ef4444;
+      --success: #10b981;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+    body { background: var(--bg-dark); color: var(--text-main); overflow: hidden; height: 100vh; display: flex; flex-direction: column; }
+
+    header {
+      min-height: 48px;
+      background: var(--panel-bg);
+      border-bottom: 1px solid var(--panel-border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 14px;
+      z-index: 10;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; letter-spacing: 0.4px; }
+    .brand span.badge { background: var(--accent); color: #fff; font-size: 11px; padding: 2px 6px; border-radius: 4px; }
+    .toolbar-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    button {
+      background: #222936;
+      color: var(--text-main);
+      border: 1px solid var(--panel-border);
+      padding: 6px 10px;
+      border-radius: 5px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+    button:hover { background: #2d3748; border-color: #3b475c; }
+    button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+    button.primary:hover { background: var(--accent-hover); }
+    button.danger { color: #fca5a5; border-color: #7f1d1d; }
+    button.danger:hover { background: var(--danger); color: #fff; }
+
+    .workspace { display: flex; flex: 1; min-height: 0; position: relative; }
+
+    .sidebar-left {
+      width: 245px;
+      flex: none;
+      background: var(--panel-bg);
+      border-right: 1px solid var(--panel-border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      padding: 12px;
+      gap: 14px;
+    }
+    .section-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--text-muted);
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .part-grid { display: grid; grid-template-columns: 1fr; gap: 6px; }
+    .part-btn {
+      text-align: left;
+      padding: 8px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #1d232e;
+    }
+    .part-btn small { color: var(--text-muted); font-size: 10px; }
+
+    .outliner { flex: 1; display: flex; flex-direction: column; min-height: 140px; }
+    .outliner-list {
+      flex: 1;
+      background: #11151c;
+      border: 1px solid var(--panel-border);
+      border-radius: 6px;
+      overflow-y: auto;
+      padding: 4px;
+    }
+    .outliner-item {
+      padding: 6px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      margin-bottom: 2px;
+      border: 1px solid transparent;
+    }
+    .outliner-item:hover { background: #1e2530; }
+    .outliner-item.selected { background: rgba(59, 130, 246, 0.22); border-color: var(--accent); }
+
+    #viewport { flex: 1; position: relative; overflow: hidden; min-width: 0; }
+    .hud-overlay {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      background: rgba(15, 18, 23, 0.82);
+      border: 1px solid var(--panel-border);
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-size: 11px;
+      color: var(--text-muted);
+      pointer-events: none;
+      backdrop-filter: blur(4px);
+    }
+    .hud-stats {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      background: rgba(15, 18, 23, 0.82);
+      border: 1px solid var(--panel-border);
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 16px;
+      pointer-events: none;
+    }
+    .hud-stats strong { color: #fff; }
+    #loading {
+      position: absolute; inset: 0; display: grid; place-items: center;
+      color: var(--text-muted); font-size: 13px; pointer-events: none;
+    }
+    #toast {
+      position: absolute; top: 12px; right: 12px; max-width: 320px;
+      background: #1c222d; border: 1px solid var(--panel-border); border-left: 3px solid var(--accent);
+      padding: 10px 12px; border-radius: 6px; font-size: 12px; color: var(--text-main);
+      opacity: 0; transform: translateY(-6px); transition: 0.2s ease; pointer-events: none; z-index: 5;
+    }
+    #toast.show { opacity: 1; transform: none; }
+    #toast.err { border-left-color: var(--danger); }
+
+    .sidebar-right {
+      width: 300px;
+      flex: none;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .control-group {
+      background: #1c222d;
+      border: 1px solid var(--panel-border);
+      border-radius: 6px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .control-row { display: flex; flex-direction: column; gap: 4px; }
+    .control-row label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .control-row label span { color: var(--text-main); font-weight: 600; font-variant-numeric: tabular-nums; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+    select, input[type="number"], input[type="text"] {
+      background: #11151c;
+      border: 1px solid var(--panel-border);
+      color: var(--text-main);
+      padding: 5px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      width: 100%;
+    }
+    .xyz-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .xyz-grid div { display: flex; flex-direction: column; gap: 2px; }
+    .xyz-grid small { font-size: 10px; color: var(--text-muted); text-align: center; }
+
+    .waypoint-row {
+      display: grid;
+      grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 24px;
+      gap: 4px;
+      align-items: center;
+    }
+    .waypoint-row button { padding: 4px; text-align: center; }
+    .empty-state { color: var(--text-muted); font-size: 12px; text-align: center; padding: 24px 10px; }
+
+    #ptz-warning {
+      position: absolute; top: 56px; left: 12px; max-width: min(420px, calc(100% - 24px));
+      background: rgba(69, 39, 6, 0.92); border: 1px solid #b45309; color: #fde68a;
+      padding: 8px 12px; border-radius: 6px; font-size: 12px; pointer-events: none;
+    }
+    .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+    .slider-num { display: grid; grid-template-columns: minmax(0, 1fr) 70px; gap: 6px; align-items: center; }
+    .control-row.disabled { opacity: 0.4; }
+    .ptz-readout { font-size: 11px; color: var(--text-muted); display: grid; gap: 3px; }
+    .ptz-readout b { color: var(--text-main); font-variant-numeric: tabular-nums; }
+    .ptz-readout .bad b { color: #fbbf24; }
+    .ptz-badge { background: rgba(69, 39, 6, 0.92); border: 1px solid #b45309; color: #fde68a; padding: 6px 8px; border-radius: 5px; font-size: 11px; }
+
+    @media (max-width: 900px) {
+      body { overflow: auto; height: auto; }
+      .workspace { flex-direction: column; }
+      .sidebar-left, .sidebar-right { width: auto; border: 0; border-bottom: 1px solid var(--panel-border); }
+      .sidebar-left { max-height: 38vh; }
+      #viewport { height: 60vh; flex: none; }
+      .hud-overlay { display: none; }
+    }
+  </style>
+
+  <script async src="https://unpkg.com/es-module-shims@1.8.0/dist/es-module-shims.js"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <span>RIGFORGE 3D</span>
+      <span class="badge">CAD STUDIO</span>
+    </div>
+
+    <div class="toolbar-group">
+      <button id="btn-translate" class="active" title="Shortcut: W">Move (W)</button>
+      <button id="btn-rotate" title="Shortcut: E">Rotate (E)</button>
+      <button id="btn-snap" class="active">Snap: 10mm / 15°</button>
+    </div>
+
+    <div class="toolbar-group">
+      <button onclick="setCameraView('iso')">ISO</button>
+      <button onclick="setCameraView('front')">Front</button>
+      <button onclick="setCameraView('right')">Right</button>
+      <button onclick="setCameraView('top')">Top</button>
+      <button onclick="frameAll()" title="Shortcut: F">Fit (F)</button>
+    </div>
+
+    <div class="toolbar-group">
+      <button onclick="exportProjectJSON()">Save JSON</button>
+      <button onclick="document.getElementById('file-import').click()">Load JSON</button>
+      <input type="file" id="file-import" accept=".json,application/json" style="display:none" onchange="importProjectJSON(event)" />
+      <button class="primary" onclick="exportBinarySTL()">Export STL</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="sidebar-left">
+      <div>
+        <div class="section-title">Camera Brackets & Plates</div>
+        <div class="part-grid">
+          <button class="part-btn" onclick="addComponent('cheese_plate')">Cheese Plate <small>1/4"-20 & 3/8"</small></button>
+          <button class="part-btn" onclick="addComponent('l_bracket')">L-Bracket <small>90° Camera</small></button>
+          <button class="part-btn" onclick="addComponent('c_cage')">C-Cage Frame <small>Top/Bottom</small></button>
+          <button class="part-btn" onclick="addComponent('nato_rail')">NATO / Arca Rail <small>QR Dovetail</small></button>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-title">Arms & Cinema Rods</div>
+        <div class="part-grid">
+          <button class="part-btn" onclick="addComponent('cinema_rod')">Cinema Rod <small>15mm / 19mm</small></button>
+          <button class="part-btn" onclick="addComponent('rod_clamp')">Dual Rod Block <small>60mm Spacing</small></button>
+          <button class="part-btn" onclick="addComponent('magic_arm')">Articulated Magic Arm <small>Rosette</small></button>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-title">2D & 3D Structural Trusses</div>
+        <div class="part-grid">
+          <button class="part-btn" onclick="addComponent('truss_2d')">2D Flat Truss <small>Warren / Pratt</small></button>
+          <button class="part-btn" onclick="addComponent('truss_3d')">3D Space Truss <small>Box / Triangle</small></button>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-title">Curved Pipes & Tubing</div>
+        <div class="part-grid">
+          <button class="part-btn" onclick="addComponent('bent_pipe')">Mandrel Elbow Pipe <small>Radius + Legs</small></button>
+          <button class="part-btn" onclick="addComponent('spline_pipe')">3D Spline Pipe <small>Multi-Point</small></button>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-title">PTZ Camera Wall Mounts</div>
+        <div class="part-grid">
+          <button class="part-btn" id="btn-add-ptz" onclick="addComponent('ptz_wall_bracket')">PTZ Wall Bracket <small>1 / 3 Cameras</small></button>
+        </div>
+      </div>
+
+      <div class="outliner">
+        <div class="section-title">Assembly Tree (<span id="part-count">0</span>)</div>
+        <div class="outliner-list" id="outliner-list"></div>
+      </div>
+    </aside>
+
+    <main id="viewport">
+      <div id="loading">Loading 3D engine…</div>
+      <div class="hud-stats">
+        <div>Parts: <strong id="stat-parts">0</strong></div>
+        <div>Est. Mass: <strong id="stat-mass">0 g</strong></div>
+        <div>Envelope: <strong id="stat-bbox">0 × 0 × 0 mm</strong></div>
+      </div>
+      <div id="ptz-warning" role="status" aria-live="polite" hidden></div>
+      <div class="hud-overlay">
+        Left-Drag: Orbit • Right-Drag: Pan • Scroll: Zoom • Click Part: Select • W/E: Transform • D: Duplicate • F: Fit • Del: Remove
+      </div>
+      <div id="toast" role="status" aria-live="polite"></div>
+    </main>
+
+    <aside class="sidebar-right" id="inspector-panel">
+      <div class="empty-state">Select a component in the 3D viewport or Assembly Tree to edit its dimensions, material, and 3D coordinates.</div>
+    </aside>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { TransformControls } from 'three/addons/controls/TransformControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    document.getElementById('loading').remove();
+
+    // ==========================================
+    // 0. HELPERS: escaping, toast, file saving
+    // ==========================================
+    const esc = (s) => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+    let toastTimer = null;
+    function toast(msg, isError = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.toggle('err', isError);
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+    }
+
+    // Use the artifact "downloads" capability when available, else a plain <a download>.
+    let downloadsApi;
+    const downloadsReady = (window.claude && typeof window.claude.use === 'function')
+      ? window.claude.use('downloads').then(d => { downloadsApi = d; }).catch(() => { downloadsApi = null; })
+      : Promise.resolve();
+
+    async function saveFile(filename, data, mime) {
+      if (downloadsApi) {
+        try {
+          await downloadsApi.save({ filename, data: data instanceof Blob ? data : new Blob([data], { type: mime }) });
+          toast(`Saved ${filename}`);
+        } catch (err) {
+          toast(`Save of ${filename} was cancelled or refused.`, true);
+        }
+        return;
+      }
+      const blob = data instanceof Blob ? data : new Blob([data], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast(`Exporting ${filename}…`);
+    }
+
+    // ==========================================
+    // 1. SCENE & RENDERER SETUP
+    // ==========================================
+    const viewport = document.getElementById('viewport');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0f1217);
+
+    const camera = new THREE.PerspectiveCamera(45, viewport.clientWidth / viewport.clientHeight, 1, 20000);
+    camera.position.set(320, 260, 380);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(viewport.clientWidth, viewport.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    viewport.prepend(renderer.domElement);
+
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.45);
+    scene.add(ambientLight);
+
+    const dirLight1 = new THREE.DirectionalLight(0xffffff, 1.4);
+    dirLight1.position.set(400, 600, 350);
+    scene.add(dirLight1);
+
+    const dirLight2 = new THREE.DirectionalLight(0x93c5fd, 0.6);
+    dirLight2.position.set(-400, -200, -350);
+    scene.add(dirLight2);
+
+    const gridMajor = new THREE.GridHelper(1000, 10, 0x3b82f6, 0x262e3b);
+    gridMajor.position.y = -0.1;
+    scene.add(gridMajor);
+
+    const gridMinor = new THREE.GridHelper(1000, 100, 0x1e2530, 0x181e27);
+    gridMinor.position.y = -0.2;
+    scene.add(gridMinor);
+
+    const axesHelper = new THREE.AxesHelper(60);
+    scene.add(axesHelper);
+
+    const orbitControls = new OrbitControls(camera, renderer.domElement);
+    orbitControls.enableDamping = true;
+    orbitControls.dampingFactor = 0.07;
+
+    const transformControls = new TransformControls(camera, renderer.domElement);
+    transformControls.setTranslationSnap(10);
+    transformControls.setRotationSnap(THREE.MathUtils.degToRad(15));
+    scene.add(transformControls);
+
+    let gizmoInteracted = false;
+    transformControls.addEventListener('dragging-changed', (event) => {
+      orbitControls.enabled = !event.value;
+      if (event.value) gizmoInteracted = true;
+    });
+    transformControls.addEventListener('mouseDown', () => { gizmoInteracted = true; });
+
+    transformControls.addEventListener('objectChange', () => {
+      if (selectedId) {
+        const comp = components.find(c => c.id === selectedId);
+        if (comp) {
+          comp.position = {
+            x: Math.round(comp.group.position.x * 10) / 10,
+            y: Math.round(comp.group.position.y * 10) / 10,
+            z: Math.round(comp.group.position.z * 10) / 10
+          };
+          comp.rotation = {
+            x: Math.round(THREE.MathUtils.radToDeg(comp.group.rotation.x) * 10) / 10,
+            y: Math.round(THREE.MathUtils.radToDeg(comp.group.rotation.y) * 10) / 10,
+            z: Math.round(THREE.MathUtils.radToDeg(comp.group.rotation.z) * 10) / 10
+          };
+          syncTransformInputs(comp);
+          updateStats();
+        }
+      }
+    });
+
+    // ==========================================
+    // 2. MATERIALS & ENGINEERING PRESETS
+    // ==========================================
+    const MATERIALS = {
+      anodized_black: {
+        name: 'Anodized Aluminum 6061 (Black)',
+        density: 0.0027, // g/mm^3
+        mat: new THREE.MeshStandardMaterial({ color: 0x22262e, metalness: 0.78, roughness: 0.32 })
+      },
+      raw_aluminum: {
+        name: 'Brushed Aluminum 6082 (Silver)',
+        density: 0.0027,
+        mat: new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.88, roughness: 0.24 })
+      },
+      stainless_steel: {
+        name: 'Stainless Steel 304',
+        density: 0.0079,
+        mat: new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.92, roughness: 0.20 })
+      },
+      carbon_fiber: {
+        name: 'Carbon Fiber Composite',
+        density: 0.0016,
+        mat: new THREE.MeshStandardMaterial({ color: 0x18181b, metalness: 0.35, roughness: 0.45 })
+      },
+      red_anodized: {
+        name: 'Anodized Accent (Crimson)',
+        density: 0.0027,
+        mat: new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.75, roughness: 0.28 })
+      },
+      white_powder_steel: {
+        name: 'Powder-Coated Steel (White)',
+        density: 0.00785,
+        mat: new THREE.MeshStandardMaterial({ color: 0xf3f4f6, metalness: 0.25, roughness: 0.55 })
+      }
+    };
+
+    // Non-structural PTZ camera finishes (never tinted by selection)
+    const ptzBodyMat = new THREE.MeshStandardMaterial({ color: 0xe5e7eb, metalness: 0.1, roughness: 0.5 });
+    const ptzDomeMat = new THREE.MeshStandardMaterial({ color: 0x0b0f14, metalness: 0.6, roughness: 0.08 });
+
+    const highlightMat = new THREE.MeshStandardMaterial({
+      color: 0x3b82f6,
+      metalness: 0.6,
+      roughness: 0.3,
+      emissive: 0x1d4ed8,
+      emissiveIntensity: 0.25
+    });
+
+    // ==========================================
+    // 3. STATE MANAGEMENT
+    // ==========================================
+    let components = [];
+    let selectedId = null;
+    let idCounter = 1;
+    let snapEnabled = true;
+
+    const DEFAULT_PARAMS = {
+      cheese_plate: { label: 'Cheese Plate', material: 'anodized_black', width: 140, depth: 80, thickness: 10, holeSpacing: 18, holeRadius: 3.2, coldShoe: true },
+      l_bracket: { label: 'L-Bracket', material: 'anodized_black', baseLength: 120, verticalHeight: 110, width: 42, thickness: 8, filletRadius: 12 },
+      c_cage: { label: 'C-Cage Frame', material: 'anodized_black', innerWidth: 155, innerHeight: 115, depth: 45, wallThickness: 9, topHandle: true },
+      nato_rail: { label: 'NATO / Arca Rail', material: 'red_anodized', length: 100, width: 21, height: 9, safetyPins: true },
+      cinema_rod: { label: 'Cinema Rod', material: 'carbon_fiber', diameter: 15, length: 250, wallThickness: 2, endCaps: true },
+      rod_clamp: { label: 'Dual Rod Block', material: 'anodized_black', rodDiameter: 15, centerSpacing: 60, blockThickness: 18, thumbscrews: true },
+      magic_arm: { label: 'Magic Arm', material: 'anodized_black', arm1Length: 110, arm2Length: 110, elbowAngle: 65, baseTilt: 25, rodDiameter: 14 },
+      truss_2d: { label: '2D Flat Truss', material: 'raw_aluminum', pattern: 'warren', span: 400, height: 80, bays: 6, chordDia: 12, webDia: 7 },
+      truss_3d: { label: '3D Space Truss', material: 'raw_aluminum', profile: 'square', span: 500, width: 100, height: 100, bays: 5, chordDia: 14, webDia: 7, spigots: true },
+      bent_pipe: { label: 'Mandrel Elbow Pipe', material: 'stainless_steel', outerDia: 22, wallThickness: 2, bendRadius: 70, bendAngle: 90, leg1: 80, leg2: 80, flanges: true },
+      // bracketConfig: single source of truth for the PTZ wall bracket (UI and renderer both read this)
+      ptz_wall_bracket: {
+        label: 'PTZ Wall Bracket', material: 'white_powder_steel',
+        cameraCount: 1, branchAngle: 90, branchLength: 400, mainArmLength: 1000, bracketHeight: 400, cameraDiameter: 240
+      },
+      spline_pipe: {
+        label: '3D Spline Pipe', material: 'raw_aluminum', outerDia: 18, wallThickness: 2, mode: 'smooth',
+        points: [
+          { x: 0, y: 0, z: 0 },
+          { x: 0, y: 100, z: 0 },
+          { x: 110, y: 140, z: 60 },
+          { x: 200, y: 140, z: 60 }
+        ]
+      }
+    };
+
+    // ==========================================
+    // 4. PROCEDURAL 3D GEOMETRY BUILDERS
+    // ==========================================
+    function clearGroup(group) {
+      group.traverse(child => { if (child.geometry) child.geometry.dispose(); });
+      group.clear();
+    }
+
+    // Clearance maths for the PTZ wall bracket. All lengths in mm.
+    const PTZ_CAM_GAP = 50;   // minimum gap between adjacent domes
+    const PTZ_WALL_GAP = 80;  // minimum gap between a dome and the facade
+    const PTZ_WARNING = '⚠️ Warning: Increase Side Leg Length or Main Arm Length to prevent dome/wall collision';
+
+    function validatePtzBracket(cfg) {
+      const D = Number(cfg.cameraDiameter) || 240;
+      const arm = Number(cfg.mainArmLength) || 0;
+      const needSpacing = D + PTZ_CAM_GAP;
+      const needWall = D / 2 + PTZ_WALL_GAP;
+      if (Number(cfg.cameraCount) !== 3) {
+        return { three: false, needSpacing, needWall, wallReach: arm, okSpacing: true, okWall: arm > needWall, ok: arm > needWall };
+      }
+      const L = Number(cfg.branchLength) || 0;
+      const th = THREE.MathUtils.degToRad(Number(cfg.branchAngle) || 0);
+      const chord = 2 * L * Math.sin(th / 2);          // d = 2·L·sin(θ/2)
+      const hubToSide = L;                              // centre dome hangs under the hub itself
+      const sideToSide = 2 * L * Math.abs(Math.sin(th));
+      const minSpacing = Math.min(chord, hubToSide, sideToSide);
+      const xBack = L * Math.cos(Math.PI - th);         // backward reach toward the wall
+      const wallReach = arm - xBack;
+      const okSpacing = minSpacing >= needSpacing;
+      const okWall = wallReach > needWall;
+      return { three: true, chord, hubToSide, sideToSide, minSpacing, xBack, wallReach, needSpacing, needWall, okSpacing, okWall, ok: okSpacing && okWall };
+    }
+
+    function createStrutBetweenPoints(p1, p2, radius, material) {
+      const dir = new THREE.Vector3().subVectors(p2, p1);
+      const len = dir.length();
+      if (len < 0.01) return null;
+
+      const geom = new THREE.CylinderGeometry(radius, radius, len, 14);
+      const mesh = new THREE.Mesh(geom, material);
+      mesh.position.copy(p1).add(p2).multiplyScalar(0.5);
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+      return mesh;
+    }
+
+    function buildComponentMesh(comp) {
+      clearGroup(comp.group);
+      const p = comp.params;
+      const mat = MATERIALS[p.material]?.mat || MATERIALS.anodized_black.mat;
+      const accentMat = MATERIALS.red_anodized.mat;
+      const steelMat = MATERIALS.stainless_steel.mat;
+      let volumeMM3 = 0;
+
+      if (comp.type === 'cheese_plate') {
+        const shape = new THREE.Shape();
+        const w = p.width, d = p.depth, r = 6;
+        shape.moveTo(-w/2 + r, -d/2);
+        shape.lineTo(w/2 - r, -d/2);
+        shape.quadraticCurveTo(w/2, -d/2, w/2, -d/2 + r);
+        shape.lineTo(w/2, d/2 - r);
+        shape.quadraticCurveTo(w/2, d/2, w/2 - r, d/2);
+        shape.lineTo(-w/2 + r, d/2);
+        shape.quadraticCurveTo(-w/2, d/2, -w/2, d/2 - r);
+        shape.lineTo(-w/2, -d/2 + r);
+        shape.quadraticCurveTo(-w/2, -d/2, -w/2 + r, -d/2);
+
+        const cols = Math.max(1, Math.floor((w - 20) / p.holeSpacing));
+        const rows = Math.max(1, Math.floor((d - 20) / p.holeSpacing));
+        const startX = -((cols - 1) * p.holeSpacing) / 2;
+        const startY = -((rows - 1) * p.holeSpacing) / 2;
+        const hr = Math.min(p.holeRadius, p.holeSpacing * 0.38);
+
+        for (let ix = 0; ix < cols; ix++) {
+          for (let iy = 0; iy < rows; iy++) {
+            const hole = new THREE.Path();
+            hole.absarc(startX + ix * p.holeSpacing, startY + iy * p.holeSpacing, hr, 0, Math.PI * 2, true);
+            shape.holes.push(hole);
+          }
+        }
+
+        const extrude = new THREE.ExtrudeGeometry(shape, { depth: p.thickness, bevelEnabled: true, bevelThickness: 0.6, bevelSize: 0.6, bevelSegments: 2 });
+        extrude.rotateX(-Math.PI / 2);
+        comp.group.add(new THREE.Mesh(extrude, mat));
+
+        volumeMM3 = (w * d - cols * rows * Math.PI * hr * hr) * p.thickness;
+
+        if (p.coldShoe) {
+          const shoe = new THREE.Mesh(new THREE.BoxGeometry(20, 5, 20), steelMat);
+          shoe.position.set(0, p.thickness + 2.5, 0);
+          comp.group.add(shoe);
+          volumeMM3 += 2000;
+        }
+      }
+
+      else if (comp.type === 'l_bracket') {
+        const shape = new THREE.Shape();
+        const L = p.baseLength, H = p.verticalHeight, t = p.thickness;
+        shape.moveTo(0, 0);
+        shape.lineTo(L, 0);
+        shape.lineTo(L, t);
+        shape.lineTo(t, t);
+        shape.lineTo(t, H);
+        shape.lineTo(0, H);
+        shape.closePath();
+
+        const geom = new THREE.ExtrudeGeometry(shape, { depth: p.width, bevelEnabled: true, bevelThickness: 0.8, bevelSize: 0.8, bevelSegments: 2 });
+        geom.translate(0, 0, -p.width / 2);
+        comp.group.add(new THREE.Mesh(geom, mat));
+
+        const slot = new THREE.Mesh(new THREE.BoxGeometry(L * 0.55, t + 1, 6.5), steelMat);
+        slot.position.set(L * 0.55, t / 2, 0);
+        comp.group.add(slot);
+
+        volumeMM3 = (L + H - t) * t * p.width;
+      }
+
+      else if (comp.type === 'c_cage') {
+        const W = p.innerWidth, H = p.innerHeight, t = p.wallThickness, D = p.depth;
+        const shape = new THREE.Shape();
+        shape.moveTo(-W/2 - t, -H/2 - t);
+        shape.lineTo(W/2 + t, -H/2 - t);
+        shape.lineTo(W/2 + t, -H/2);
+        shape.lineTo(-W/2, -H/2);
+        shape.lineTo(-W/2, H/2);
+        shape.lineTo(W/2 + t, H/2);
+        shape.lineTo(W/2 + t, H/2 + t);
+        shape.lineTo(-W/2 - t, H/2 + t);
+        shape.closePath();
+
+        const geom = new THREE.ExtrudeGeometry(shape, { depth: D, bevelEnabled: true, bevelThickness: 0.8, bevelSize: 0.8, bevelSegments: 2 });
+        geom.translate(0, 0, -D / 2);
+        comp.group.add(new THREE.Mesh(geom, mat));
+        volumeMM3 = ((W + 2*t) * 2 * t + H * t) * D;
+
+        if (p.topHandle) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 34, 16), mat);
+          post.position.set(0, H/2 + t + 17, 0);
+          comp.group.add(post);
+
+          const grip = new THREE.Mesh(new THREE.CylinderGeometry(12, 12, 115, 20), MATERIALS.carbon_fiber.mat);
+          grip.rotation.z = Math.PI / 2;
+          grip.position.set(15, H/2 + t + 34, 0);
+          comp.group.add(grip);
+          volumeMM3 += Math.PI * 49 * 34 + Math.PI * 144 * 115;
+        }
+      }
+
+      else if (comp.type === 'nato_rail') {
+        const w = p.width, h = p.height, l = p.length;
+        const shape = new THREE.Shape();
+        shape.moveTo(-w/2 + 2.5, 0);
+        shape.lineTo(w/2 - 2.5, 0);
+        shape.lineTo(w/2, h * 0.55);
+        shape.lineTo(w/2 - 2.5, h);
+        shape.lineTo(-w/2 + 2.5, h);
+        shape.lineTo(-w/2, h * 0.55);
+        shape.closePath();
+
+        const geom = new THREE.ExtrudeGeometry(shape, { depth: l, bevelEnabled: true, bevelThickness: 0.4, bevelSize: 0.4, bevelSegments: 1 });
+        geom.rotateY(Math.PI / 2);
+        geom.translate(-l / 2, 0, 0);
+        comp.group.add(new THREE.Mesh(geom, mat));
+        volumeMM3 = w * h * l * 0.88;
+
+        if (p.safetyPins) {
+          [-l/2 + 6, l/2 - 6].forEach(px => {
+            const pin = new THREE.Mesh(new THREE.CylinderGeometry(2, 2, 4, 12), steelMat);
+            pin.position.set(px, h + 1.5, 0);
+            comp.group.add(pin);
+          });
+        }
+      }
+
+      else if (comp.type === 'cinema_rod') {
+        const rOut = p.diameter / 2;
+        const rIn = Math.max(0.5, rOut - p.wallThickness);
+        const shape = new THREE.Shape();
+        shape.absarc(0, 0, rOut, 0, Math.PI * 2, false);
+        const hole = new THREE.Path();
+        hole.absarc(0, 0, rIn, 0, Math.PI * 2, true);
+        shape.holes.push(hole);
+
+        const geom = new THREE.ExtrudeGeometry(shape, { depth: p.length, bevelEnabled: false, curveSegments: 24 });
+        geom.rotateY(Math.PI / 2);
+        geom.translate(-p.length / 2, 0, 0);
+        comp.group.add(new THREE.Mesh(geom, mat));
+        volumeMM3 = Math.PI * (rOut*rOut - rIn*rIn) * p.length;
+
+        if (p.endCaps) {
+          [-p.length/2, p.length/2].forEach(ex => {
+            const cap = new THREE.Mesh(new THREE.CylinderGeometry(rOut * 0.96, rOut * 0.96, 3, 20), accentMat);
+            cap.rotation.z = Math.PI / 2;
+            cap.position.set(ex, 0, 0);
+            comp.group.add(cap);
+          });
+        }
+      }
+
+      else if (comp.type === 'rod_clamp') {
+        const sp = p.centerSpacing;
+        const r = p.rodDiameter / 2;
+        const th = p.blockThickness;
+        const w = sp + r * 2 + 16;
+        const h = r * 2 + 14;
+
+        const shape = new THREE.Shape();
+        shape.moveTo(-w/2, -h/2);
+        shape.lineTo(w/2, -h/2);
+        shape.lineTo(w/2, h/2);
+        shape.lineTo(-w/2, h/2);
+        shape.closePath();
+
+        [-sp/2, sp/2].forEach(cx => {
+          const hole = new THREE.Path();
+          hole.absarc(cx, 0, r + 0.2, 0, Math.PI * 2, true);
+          shape.holes.push(hole);
+        });
+
+        const geom = new THREE.ExtrudeGeometry(shape, { depth: th, bevelEnabled: true, bevelThickness: 0.7, bevelSize: 0.7, bevelSegments: 2 });
+        geom.translate(0, 0, -th / 2);
+        comp.group.add(new THREE.Mesh(geom, mat));
+        volumeMM3 = (w * h - 2 * Math.PI * r * r) * th;
+
+        if (p.thumbscrews) {
+          [-w/2 - 7, w/2 + 7].forEach(sx => {
+            const lever = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 16, 14), accentMat);
+            lever.rotation.z = Math.PI / 2;
+            lever.position.set(sx, 0, 0);
+            comp.group.add(lever);
+          });
+        }
+      }
+
+      else if (comp.type === 'magic_arm') {
+        const r = p.rodDiameter / 2;
+        const a1 = THREE.MathUtils.degToRad(p.baseTilt);
+        const a2 = a1 - THREE.MathUtils.degToRad(180 - p.elbowAngle);
+
+        const p0 = new THREE.Vector3(0, 0, 0);
+        const p1 = new THREE.Vector3(Math.sin(a1) * p.arm1Length, Math.cos(a1) * p.arm1Length, 0);
+        const p2 = new THREE.Vector3(p1.x + Math.sin(a2) * p.arm2Length, p1.y + Math.cos(a2) * p.arm2Length, 0);
+
+        [p0, p2].forEach(pt => {
+          const ball = new THREE.Mesh(new THREE.SphereGeometry(r * 1.35, 18, 18), steelMat);
+          ball.position.copy(pt);
+          comp.group.add(ball);
+        });
+
+        const elbow = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.9, r * 1.9, 22, 22), mat);
+        elbow.rotation.x = Math.PI / 2;
+        elbow.position.copy(p1);
+        comp.group.add(elbow);
+
+        const knob = new THREE.Mesh(new THREE.CylinderGeometry(14, 11, 16, 18), accentMat);
+        knob.rotation.x = Math.PI / 2;
+        knob.position.copy(p1).add(new THREE.Vector3(0, 0, 16));
+        comp.group.add(knob);
+
+        const s1 = createStrutBetweenPoints(p0, p1, r, mat);
+        const s2 = createStrutBetweenPoints(p1, p2, r, mat);
+        if (s1) comp.group.add(s1);
+        if (s2) comp.group.add(s2);
+
+        volumeMM3 = Math.PI * r * r * (p.arm1Length + p.arm2Length) + 14000;
+      }
+
+      else if (comp.type === 'truss_2d') {
+        const L = p.span, H = p.height, bays = Math.max(1, Math.round(p.bays));
+        const cr = p.chordDia / 2, wr = p.webDia / 2;
+        const bayLen = L / bays;
+
+        const topChord = createStrutBetweenPoints(new THREE.Vector3(-L/2, H/2, 0), new THREE.Vector3(L/2, H/2, 0), cr, mat);
+        const botChord = createStrutBetweenPoints(new THREE.Vector3(-L/2, -H/2, 0), new THREE.Vector3(L/2, -H/2, 0), cr, mat);
+        if (topChord) comp.group.add(topChord);
+        if (botChord) comp.group.add(botChord);
+        volumeMM3 += 2 * Math.PI * cr * cr * L;
+
+        for (let i = 0; i <= bays; i++) {
+          const x = -L/2 + i * bayLen;
+          if (i === 0 || i === bays || p.pattern === 'pratt' || p.pattern === 'ladder') {
+            const vert = createStrutBetweenPoints(new THREE.Vector3(x, -H/2, 0), new THREE.Vector3(x, H/2, 0), wr, mat);
+            if (vert) comp.group.add(vert);
+            volumeMM3 += Math.PI * wr * wr * H;
+          }
+          if (i < bays && p.pattern !== 'ladder') {
+            const xNext = x + bayLen;
+            let pStart, pEnd;
+            if (p.pattern === 'warren') {
+              pStart = new THREE.Vector3(x, i % 2 === 0 ? -H/2 : H/2, 0);
+              pEnd = new THREE.Vector3(xNext, i % 2 === 0 ? H/2 : -H/2, 0);
+            } else {
+              const leftHalf = i < bays / 2;
+              pStart = new THREE.Vector3(x, leftHalf ? H/2 : -H/2, 0);
+              pEnd = new THREE.Vector3(xNext, leftHalf ? -H/2 : H/2, 0);
+            }
+            const diag = createStrutBetweenPoints(pStart, pEnd, wr, mat);
+            if (diag) comp.group.add(diag);
+            volumeMM3 += Math.PI * wr * wr * pStart.distanceTo(pEnd);
+          }
+        }
+      }
+
+      else if (comp.type === 'truss_3d') {
+        const L = p.span, W = p.width, H = p.height, bays = Math.max(1, Math.round(p.bays));
+        const cr = p.chordDia / 2, wr = p.webDia / 2;
+        const bayLen = L / bays;
+
+        const sectionPts = p.profile === 'triangle'
+          ? [
+              new THREE.Vector3(0, H * 0.58, 0),
+              new THREE.Vector3(0, -H * 0.42, -W / 2),
+              new THREE.Vector3(0, -H * 0.42, W / 2)
+            ]
+          : [
+              new THREE.Vector3(0, H/2, -W/2),
+              new THREE.Vector3(0, H/2, W/2),
+              new THREE.Vector3(0, -H/2, W/2),
+              new THREE.Vector3(0, -H/2, -W/2)
+            ];
+
+        const nChords = sectionPts.length;
+        for (let c = 0; c < nChords; c++) {
+          const s = sectionPts[c].clone().setX(-L/2);
+          const e = sectionPts[c].clone().setX(L/2);
+          const chord = createStrutBetweenPoints(s, e, cr, mat);
+          if (chord) comp.group.add(chord);
+          volumeMM3 += Math.PI * cr * cr * L;
+
+          if (p.spigots) {
+            // Taper outward: wide end at the truss, narrow tip pointing away
+            [[-L/2 - 10, -1], [L/2 + 10, 1]].forEach(([sx, dirSign]) => {
+              const spigot = new THREE.Mesh(new THREE.CylinderGeometry(cr * 0.65, cr * 0.85, 20, 12), steelMat);
+              spigot.rotation.z = -dirSign * Math.PI / 2;
+              spigot.position.set(sx, sectionPts[c].y, sectionPts[c].z);
+              comp.group.add(spigot);
+              volumeMM3 += Math.PI * (cr * 0.75) ** 2 * 20;
+            });
+          }
+        }
+
+        for (let i = 0; i <= bays; i++) {
+          const x = -L/2 + i * bayLen;
+          if (i === 0 || i === bays) {
+            for (let c = 0; c < nChords; c++) {
+              const pA = sectionPts[c].clone().setX(x);
+              const pB = sectionPts[(c + 1) % nChords].clone().setX(x);
+              const frame = createStrutBetweenPoints(pA, pB, wr, mat);
+              if (frame) comp.group.add(frame);
+              volumeMM3 += Math.PI * wr * wr * pA.distanceTo(pB);
+            }
+          }
+          if (i < bays) {
+            const xNext = x + bayLen;
+            for (let c = 0; c < nChords; c++) {
+              const cNext = (c + 1) % nChords;
+              const flip = (i + c) % 2 === 0;
+              const pA = sectionPts[flip ? c : cNext].clone().setX(x);
+              const pB = sectionPts[flip ? cNext : c].clone().setX(xNext);
+              const brace = createStrutBetweenPoints(pA, pB, wr, mat);
+              if (brace) comp.group.add(brace);
+              volumeMM3 += Math.PI * wr * wr * pA.distanceTo(pB);
+            }
+          }
+        }
+      }
+
+      else if (comp.type === 'bent_pipe') {
+        const rOut = p.outerDia / 2;
+        const rIn = Math.max(0.5, rOut - p.wallThickness);
+        const R = Math.max(rOut + 2, p.bendRadius);
+        const theta = THREE.MathUtils.degToRad(Math.max(5, Math.min(180, p.bendAngle)));
+
+        // Leg 1 (along +Y) -> circular arc centred at (R,0,0) -> Leg 2 tangent
+        const curve = new THREE.CurvePath();
+        const arcStart = new THREE.Vector3(0, 0, 0);
+        if (p.leg1 > 0) curve.add(new THREE.LineCurve3(new THREE.Vector3(0, -p.leg1, 0), arcStart));
+
+        class ArcCurve3 extends THREE.Curve {
+          getPoint(t, target = new THREE.Vector3()) {
+            const a = Math.PI - t * theta;
+            return target.set(R + R * Math.cos(a), R * Math.sin(a), 0);
+          }
+        }
+        curve.add(new ArcCurve3());
+
+        const endPt = new THREE.Vector3(R + R * Math.cos(Math.PI - theta), R * Math.sin(Math.PI - theta), 0);
+        const tangent = new THREE.Vector3(Math.sin(theta), Math.cos(theta), 0).normalize();
+        const finalPt = endPt.clone();
+        if (p.leg2 > 0) {
+          finalPt.addScaledVector(tangent, p.leg2);
+          curve.add(new THREE.LineCurve3(endPt, finalPt));
+        }
+        const startPt = new THREE.Vector3(0, -Math.max(0, p.leg1), 0);
+
+        const segs = Math.max(48, Math.round(curve.getLength() / 4));
+        const tubeGeom = new THREE.TubeGeometry(curve, segs, rOut, 24, false);
+        comp.group.add(new THREE.Mesh(tubeGeom, mat));
+
+        const totalLen = p.leg1 + p.leg2 + R * theta;
+        volumeMM3 = Math.PI * (rOut*rOut - rIn*rIn) * totalLen;
+
+        if (p.flanges) {
+          const f1 = new THREE.Mesh(new THREE.CylinderGeometry(rOut * 1.65, rOut * 1.65, 5, 24), steelMat);
+          f1.position.copy(startPt);
+          comp.group.add(f1);
+
+          const f2 = new THREE.Mesh(new THREE.CylinderGeometry(rOut * 1.65, rOut * 1.65, 5, 24), steelMat);
+          f2.position.copy(finalPt);
+          f2.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tangent);
+          comp.group.add(f2);
+          volumeMM3 += 2 * Math.PI * ((rOut * 1.65) ** 2 - rIn * rIn) * 5;
+        }
+      }
+
+      else if (comp.type === 'spline_pipe') {
+        const rOut = p.outerDia / 2;
+        const wall = p.wallThickness ?? 2;
+        const rIn = Math.max(0.5, rOut - wall);
+        const vecs = p.points.map(pt => new THREE.Vector3(Number(pt.x) || 0, Number(pt.y) || 0, Number(pt.z) || 0));
+        if (vecs.length >= 2) {
+          let curve;
+          if (p.mode === 'smooth' && vecs.length >= 3) {
+            curve = new THREE.CatmullRomCurve3(vecs, false, 'catmullrom', 0.35);
+          } else {
+            curve = new THREE.CurvePath();
+            for (let i = 0; i < vecs.length - 1; i++) {
+              if (vecs[i].distanceTo(vecs[i+1]) > 0.01) {
+                curve.add(new THREE.LineCurve3(vecs[i], vecs[i+1]));
+              }
+            }
+          }
+          if (curve.getLength() > 0.01) {
+            const segs = Math.max(72, Math.round(curve.getLength() / 4));
+            const tubeGeom = new THREE.TubeGeometry(curve, segs, rOut, 22, false);
+            comp.group.add(new THREE.Mesh(tubeGeom, mat));
+            volumeMM3 = Math.PI * (rOut * rOut - rIn * rIn) * curve.getLength();
+          }
+
+          vecs.forEach((v, idx) => {
+            const isEnd = idx === 0 || idx === vecs.length - 1;
+            if (p.mode === 'mitered' || isEnd) {
+              const joint = new THREE.Mesh(new THREE.SphereGeometry(rOut * 1.02, 16, 16), isEnd ? accentMat : mat);
+              joint.position.copy(v);
+              comp.group.add(joint);
+            }
+          });
+        }
+      }
+
+      else if (comp.type === 'ptz_wall_bracket') {
+        const bracketConfig = p;
+        const three = Number(bracketConfig.cameraCount) === 3;
+        const L = bracketConfig.mainArmLength, Hb = bracketConfig.bracketHeight, D = bracketConfig.cameraDiameter;
+        const density = MATERIALS[p.material]?.density || 0.00785;
+        const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+        const tube = (a, b, r) => {
+          const m = createStrutBetweenPoints(a, b, r, mat);
+          if (!m) return;
+          comp.group.add(m);
+          volumeMM3 += Math.PI * (r * r - Math.max(0, r - 3) ** 2) * a.distanceTo(b);
+        };
+        const post = (w, h, pos, rotY = 0) => {            // vertical square hollow section
+          const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), mat);
+          m.position.copy(pos);
+          m.rotation.y = rotY;
+          comp.group.add(m);
+          volumeMM3 += 4 * w * 4 * h;
+        };
+        const addPtz = (x, yTop, z) => {                   // dome camera hanging from (x, yTop, z)
+          const rH = D / 2, hH = D * 0.38, rD = D * 0.4;
+          const stem = new THREE.Mesh(new THREE.CylinderGeometry(D * 0.14, D * 0.14, 30, 20), ptzBodyMat);
+          stem.position.set(x, yTop - 15, z);
+          const housing = new THREE.Mesh(new THREE.CylinderGeometry(rH * 0.8, rH, hH, 32), ptzBodyMat);
+          housing.position.set(x, yTop - 30 - hH / 2, z);
+          const dome = new THREE.Mesh(new THREE.SphereGeometry(rD, 32, 16, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), ptzDomeMat);
+          dome.position.set(x, yTop - 30 - hH, z);
+          comp.group.add(stem, housing, dome);
+          volumeMM3 += 3500 / density;                     // ~3.5 kg per PTZ dome
+        };
+
+        // Wall plate at x = 0 (the facade), unchanged by camera mode
+        const plate = new THREE.Mesh(new THREE.BoxGeometry(12, Hb + 160, 180), mat);
+        plate.position.set(-6, Hb / 2, 0);
+        comp.group.add(plate);
+        volumeMM3 += 12 * (Hb + 160) * 180;
+        [[-60, -50], [60, -50], [-60, Hb + 50], [60, Hb + 50]].forEach(([bz, by]) => {
+          const bolt = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 10, 6), steelMat);
+          bolt.rotation.z = Math.PI / 2;
+          bolt.position.set(4, by, bz);
+          comp.group.add(bolt);
+        });
+
+        // Main triangular lattice arm: horizontal chord + upper stay, meeting at the tip
+        const tipPosition = V(L, 0, 0);
+        tube(V(0, 0, 0), tipPosition, 20);
+        tube(V(0, Hb, 0), tipPosition, 20);
+        tube(V(0, 0, 0), V(0, Hb, 0), 16);
+        const bays = Math.max(3, Math.round(L / 250));
+        for (let i = 1; i < bays; i++) {
+          const x = L * i / bays, y = Hb * (1 - i / bays);
+          const xPrev = L * (i - 1) / bays, yPrev = Hb * (1 - (i - 1) / bays);
+          tube(V(x, 0, 0), V(x, y, 0), 10);
+          tube(V(x, 0, 0), V(xPrev, yPrev, 0), 10);
+        }
+
+        if (!three) {
+          // Mode 1: single vertical drop mount + one PTZ dome
+          post(50, 150, V(L, -75, 0));
+          addPtz(L, -150, 0);
+        } else {
+          // Mode 3: central vertical hub under the tip, centre camera + two trussed side branches
+          const hubH = 220, th = THREE.MathUtils.degToRad(bracketConfig.branchAngle), Lb = bracketConfig.branchLength;
+          post(80, hubH, V(L, -hubH / 2, 0));
+          addPtz(L, -hubH, 0);
+          [-1, 1].forEach(side => {
+            const dir = V(Math.cos(th), 0, side * Math.sin(th));
+            const at = (t, y) => V(L + dir.x * t, y, dir.z * t);
+            const t0 = 40, t1 = Lb - 30, yTop = -40, yBot = -180;
+            tube(at(t0, yTop), at(t1, yTop), 12);
+            tube(at(t0, yBot), at(t1, yBot), 12);
+            const n = Math.max(2, Math.round((t1 - t0) / 120));
+            for (let i = 0; i < n; i++) {
+              const ta = t0 + (t1 - t0) * i / n, tb = t0 + (t1 - t0) * (i + 1) / n;
+              tube(at(ta, i % 2 ? yTop : yBot), at(tb, i % 2 ? yBot : yTop), 7);
+            }
+            post(60, 200, at(Lb, -120), -side * th);
+            addPtz(L + dir.x * Lb, -hubH, dir.z * Lb);
+          });
+        }
+        comp.validation = validatePtzBracket(bracketConfig);
+      }
+
+      comp.volumeMM3 = volumeMM3;
+      applySelectionHighlight();
+      updateStats();
+    }
+
+    // ==========================================
+    // 5. COMPONENT LIFECYCLE & SELECTION
+    // ==========================================
+    function createComponent({ type, name, params, position, rotation }) {
+      const id = 'part_' + (idCounter++);
+      const group = new THREE.Group();
+      group.name = id;
+      group.position.set(position.x, position.y, position.z);
+      group.rotation.set(
+        THREE.MathUtils.degToRad(rotation.x),
+        THREE.MathUtils.degToRad(rotation.y),
+        THREE.MathUtils.degToRad(rotation.z)
+      );
+      scene.add(group);
+      const comp = { id, type, name, params, position: { ...position }, rotation: { ...rotation }, group, volumeMM3: 0 };
+      components.push(comp);
+      buildComponentMesh(comp);
+      return comp;
+    }
+
+    window.addComponent = function(type) {
+      const template = JSON.parse(JSON.stringify(DEFAULT_PARAMS[type]));
+      const offset = (components.length % 5) * 25;
+      const comp = createComponent({
+        type,
+        name: `${template.label} #${idCounter}`,
+        params: template,
+        position: { x: offset, y: 0, z: offset },
+        rotation: { x: 0, y: 0, z: 0 }
+      });
+      selectComponent(comp.id);
+      return comp;
+    };
+
+    window.deleteComponent = function(id) {
+      const idx = components.findIndex(c => c.id === id);
+      if (idx === -1) return;
+      const comp = components[idx];
+      if (selectedId === id) {
+        transformControls.detach();
+        selectedId = null;
+      }
+      clearGroup(comp.group);
+      scene.remove(comp.group);
+      components.splice(idx, 1);
+      renderOutliner();
+      renderInspector();
+      updateStats();
+    };
+
+    window.duplicateComponent = function(id) {
+      const orig = components.find(c => c.id === id);
+      if (!orig) return;
+      const copy = createComponent({
+        type: orig.type,
+        name: orig.name + ' (Copy)',
+        params: JSON.parse(JSON.stringify(orig.params)),
+        position: { x: orig.position.x + 30, y: orig.position.y, z: orig.position.z + 30 },
+        rotation: { ...orig.rotation }
+      });
+      selectComponent(copy.id);
+    };
+
+    function selectComponent(id) {
+      selectedId = id;
+      const comp = components.find(c => c.id === id);
+      if (comp) {
+        transformControls.attach(comp.group);
+      } else {
+        selectedId = null;
+        transformControls.detach();
+      }
+      applySelectionHighlight();
+      renderOutliner();
+      renderInspector();
+    }
+
+    // Tint only the meshes that use the component's body material.
+    function applySelectionHighlight() {
+      components.forEach(c => {
+        const baseMat = MATERIALS[c.params.material]?.mat || MATERIALS.anodized_black.mat;
+        c.group.traverse(child => {
+          if (!child.isMesh) return;
+          if (child.userData.isBody === undefined) {
+            child.userData.isBody = (child.material === baseMat);
+          }
+          if (child.userData.isBody) {
+            child.material = (c.id === selectedId) ? highlightMat : baseMat;
+          }
+        });
+      });
+    }
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let pointerDownPos = { x: 0, y: 0 };
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+      gizmoInteracted = false;
+    });
+
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (dist > 4 || transformControls.dragging || gizmoInteracted || transformControls.axis) return;
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(pointer, camera);
+      const meshes = [];
+      components.forEach(c => c.group.traverse(m => { if (m.isMesh) meshes.push(m); }));
+      const hits = raycaster.intersectObjects(meshes, false);
+
+      if (hits.length > 0) {
+        let obj = hits[0].object;
+        while (obj.parent && !obj.name.startsWith('part_')) obj = obj.parent;
+        if (obj.name.startsWith('part_')) selectComponent(obj.name);
+      } else {
+        selectComponent(null);
+      }
+    });
+
+    // ==========================================
+    // 6. UI RENDERING (OUTLINER & INSPECTOR)
+    // ==========================================
+    function renderOutliner() {
+      const list = document.getElementById('outliner-list');
+      document.getElementById('part-count').textContent = components.length;
+      list.innerHTML = '';
+
+      components.forEach(c => {
+        const div = document.createElement('div');
+        div.className = 'outliner-item' + (c.id === selectedId ? ' selected' : '');
+        div.innerHTML = `<span>${esc(c.name)}</span><small style="color:#64748b">${esc(c.type.replace(/_/g, ' '))}</small>`;
+        div.onclick = () => selectComponent(c.id);
+        list.appendChild(div);
+      });
+    }
+
+    function renderInspector() {
+      const panel = document.getElementById('inspector-panel');
+      const comp = components.find(c => c.id === selectedId);
+      if (!comp) {
+        panel.innerHTML = `<div class="empty-state">Select a component in the 3D viewport or Assembly Tree to edit its dimensions, material, and 3D coordinates.</div>`;
+        return;
+      }
+
+      const p = comp.params;
+      panel.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+          <input type="text" id="inp-name" value="${esc(comp.name)}" title="Rename part" style="font-weight:600; font-size:13px;" />
+          <div style="display:flex; gap:4px;">
+            <button id="btn-dup" title="Duplicate (D)">Copy</button>
+            <button id="btn-del" class="danger" title="Delete (Del)">Del</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <div class="section-title">Material & Finish</div>
+          <select id="inp-material">
+            ${Object.entries(MATERIALS).map(([k, v]) => `<option value="${k}" ${p.material === k ? 'selected' : ''}>${v.name}</option>`).join('')}
+          </select>
+          <div style="font-size:11px; color:var(--text-muted)">Est. part mass: <strong id="part-mass" style="color:var(--text-main)"></strong></div>
+        </div>
+
+        <div class="control-group">
+          <div class="section-title">3D Position (mm) & Rotation (°)</div>
+          <div class="xyz-grid">
+            <div><small>Pos X</small><input type="number" step="5" id="pos-x" value="${comp.position.x}"></div>
+            <div><small>Pos Y</small><input type="number" step="5" id="pos-y" value="${comp.position.y}"></div>
+            <div><small>Pos Z</small><input type="number" step="5" id="pos-z" value="${comp.position.z}"></div>
+          </div>
+          <div class="xyz-grid">
+            <div><small>Rot X°</small><input type="number" step="15" id="rot-x" value="${comp.rotation.x}"></div>
+            <div><small>Rot Y°</small><input type="number" step="15" id="rot-y" value="${comp.rotation.y}"></div>
+            <div><small>Rot Z°</small><input type="number" step="15" id="rot-z" value="${comp.rotation.z}"></div>
+          </div>
+        </div>
+
+        <div class="control-group" id="param-controls">
+          <div class="section-title">Parametric Dimensions</div>
+        </div>
+      `;
+
+      document.getElementById('btn-dup').onclick = () => duplicateComponent(comp.id);
+      document.getElementById('btn-del').onclick = () => deleteComponent(comp.id);
+      document.getElementById('inp-name').onchange = (e) => {
+        comp.name = e.target.value.trim() || comp.name;
+        renderOutliner();
+      };
+
+      document.getElementById('inp-material').onchange = (e) => {
+        comp.params.material = e.target.value;
+        buildComponentMesh(comp);
+      };
+
+      ['x', 'y', 'z'].forEach(axis => {
+        document.getElementById(`pos-${axis}`).onchange = (e) => {
+          comp.position[axis] = parseFloat(e.target.value) || 0;
+          comp.group.position[axis] = comp.position[axis];
+          updateStats();
+        };
+        document.getElementById(`rot-${axis}`).onchange = (e) => {
+          comp.rotation[axis] = parseFloat(e.target.value) || 0;
+          comp.group.rotation[axis] = THREE.MathUtils.degToRad(comp.rotation[axis]);
+          updateStats();
+        };
+      });
+
+      const container = document.getElementById('param-controls');
+
+      function addSlider(key, label, min, max, step = 1, unit = 'mm') {
+        const row = document.createElement('div');
+        row.className = 'control-row';
+        row.innerHTML = `
+          <label>${label} <span id="val-${key}">${p[key]} ${unit}</span></label>
+          <input type="range" min="${min}" max="${max}" step="${step}" value="${p[key]}" aria-label="${label}" />
+        `;
+        row.querySelector('input').oninput = (e) => {
+          p[key] = parseFloat(e.target.value);
+          document.getElementById(`val-${key}`).textContent = `${p[key]} ${unit}`;
+          buildComponentMesh(comp);
+        };
+        container.appendChild(row);
+      }
+
+      function addSelect(key, label, options) {
+        const row = document.createElement('div');
+        row.className = 'control-row';
+        row.innerHTML = `<label>${label}</label><select>${options.map(o => `<option value="${o.val}" ${p[key] === o.val ? 'selected' : ''}>${o.text}</option>`).join('')}</select>`;
+        row.querySelector('select').onchange = (e) => {
+          p[key] = e.target.value;
+          buildComponentMesh(comp);
+        };
+        container.appendChild(row);
+      }
+
+      function addToggle(key, label) {
+        const row = document.createElement('label');
+        row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; font-size:12px; color:var(--text-muted); cursor:pointer;';
+        row.innerHTML = `<span>${label}</span><input type="checkbox" ${p[key] ? 'checked' : ''} />`;
+        row.querySelector('input').onchange = (e) => {
+          p[key] = e.target.checked;
+          buildComponentMesh(comp);
+        };
+        container.appendChild(row);
+      }
+
+      if (comp.type === 'cheese_plate') {
+        addSlider('width', 'Plate Width', 50, 300, 2);
+        addSlider('depth', 'Plate Depth', 40, 220, 2);
+        addSlider('thickness', 'Thickness', 4, 20, 1);
+        addSlider('holeSpacing', 'Hole Pitch', 12, 30, 1);
+        addSlider('holeRadius', 'Thread Radius', 2, 5, 0.2);
+        addToggle('coldShoe', 'Top Cold Shoe Mount');
+      } else if (comp.type === 'l_bracket') {
+        addSlider('baseLength', 'Base Length', 60, 220, 2);
+        addSlider('verticalHeight', 'Vertical Height', 60, 220, 2);
+        addSlider('width', 'Bracket Width', 25, 80, 1);
+        addSlider('thickness', 'Wall Thickness', 4, 16, 1);
+      } else if (comp.type === 'c_cage') {
+        addSlider('innerWidth', 'Inner Width', 100, 260, 2);
+        addSlider('innerHeight', 'Inner Height', 80, 220, 2);
+        addSlider('depth', 'Cage Depth', 25, 90, 2);
+        addSlider('wallThickness', 'Frame Thickness', 5, 16, 1);
+        addToggle('topHandle', 'Integrated Top Handle');
+      } else if (comp.type === 'nato_rail') {
+        addSlider('length', 'Rail Length', 40, 250, 5);
+        addSlider('width', 'Dovetail Width', 18, 38, 1);
+        addSlider('height', 'Rail Height', 6, 16, 1);
+        addToggle('safetyPins', 'Spring Safety Pins');
+      } else if (comp.type === 'cinema_rod') {
+        addSlider('diameter', 'Rod Diameter', 12, 25, 1);
+        addSlider('length', 'Rod Length', 60, 600, 10);
+        addSlider('wallThickness', 'Wall Thickness', 1, 5, 0.5);
+        addToggle('endCaps', 'Threaded End Caps');
+      } else if (comp.type === 'rod_clamp') {
+        addSlider('rodDiameter', 'Rod Bore Dia.', 12, 25, 1);
+        addSlider('centerSpacing', 'Center-to-Center', 40, 120, 2);
+        addSlider('blockThickness', 'Clamp Thickness', 10, 35, 1);
+        addToggle('thumbscrews', 'Ratchet Thumbscrews');
+      } else if (comp.type === 'magic_arm') {
+        addSlider('arm1Length', 'Lower Arm Length', 50, 250, 5);
+        addSlider('arm2Length', 'Upper Arm Length', 50, 250, 5);
+        addSlider('elbowAngle', 'Rosette Elbow Angle', 20, 175, 1, '°');
+        addSlider('baseTilt', 'Base Tilt Angle', -60, 60, 1, '°');
+        addSlider('rodDiameter', 'Arm Shaft Dia.', 10, 22, 1);
+      } else if (comp.type === 'truss_2d') {
+        addSelect('pattern', 'Truss Webbing Pattern', [
+          { val: 'warren', text: 'Warren (Alternating Diagonals)' },
+          { val: 'pratt', text: 'Pratt (Verticals + Diagonals)' },
+          { val: 'ladder', text: 'Vierendeel / Ladder' }
+        ]);
+        addSlider('span', 'Total Span', 150, 1200, 10);
+        addSlider('height', 'Truss Depth', 40, 250, 5);
+        addSlider('bays', 'Number of Bays', 2, 16, 1, 'bays');
+        addSlider('chordDia', 'Main Chord Dia.', 8, 30, 1);
+        addSlider('webDia', 'Web Strut Dia.', 4, 18, 1);
+      } else if (comp.type === 'truss_3d') {
+        addSelect('profile', '3D Cross-Section', [
+          { val: 'square', text: '4-Chord Box Truss' },
+          { val: 'triangle', text: '3-Chord Triangular Truss' }
+        ]);
+        addSlider('span', 'Total Span', 200, 1500, 10);
+        addSlider('width', 'Truss Width', 60, 300, 5);
+        addSlider('height', 'Truss Height', 60, 300, 5);
+        addSlider('bays', 'Number of Bays', 2, 16, 1, 'bays');
+        addSlider('chordDia', 'Main Chord Dia.', 10, 35, 1);
+        addSlider('webDia', 'Lacing Brace Dia.', 5, 20, 1);
+        addToggle('spigots', 'Conical End Spigots');
+      } else if (comp.type === 'bent_pipe') {
+        addSlider('outerDia', 'Pipe Outer Dia.', 10, 50, 1);
+        addSlider('wallThickness', 'Wall Thickness', 1, 6, 0.5);
+        addSlider('bendRadius', 'Centerline Bend Radius', 20, 250, 2);
+        addSlider('bendAngle', 'Bend Sweep Angle', 15, 180, 1, '°');
+        addSlider('leg1', 'Inlet Tangent Leg', 0, 300, 5);
+        addSlider('leg2', 'Outlet Tangent Leg', 0, 300, 5);
+        addToggle('flanges', 'Mounting End Flanges');
+      } else if (comp.type === 'spline_pipe') {
+        if (p.wallThickness === undefined) p.wallThickness = 2;
+        addSelect('mode', 'Bend Interpolation', [
+          { val: 'smooth', text: 'Smooth Mandrel Spline' },
+          { val: 'mitered', text: 'Mitered Straight Segments' }
+        ]);
+        addSlider('outerDia', 'Pipe Outer Dia.', 8, 45, 1);
+        addSlider('wallThickness', 'Wall Thickness', 1, 6, 0.5);
+
+        const wpTitle = document.createElement('div');
+        wpTitle.className = 'section-title';
+        wpTitle.style.marginTop = '6px';
+        wpTitle.textContent = '3D Routing Waypoints (X, Y, Z mm)';
+        container.appendChild(wpTitle);
+
+        p.points.forEach((pt, idx) => {
+          const wRow = document.createElement('div');
+          wRow.className = 'waypoint-row';
+          wRow.innerHTML = `
+            <input type="number" step="10" value="${Number(pt.x) || 0}" title="X" aria-label="Point ${idx + 1} X" />
+            <input type="number" step="10" value="${Number(pt.y) || 0}" title="Y" aria-label="Point ${idx + 1} Y" />
+            <input type="number" step="10" value="${Number(pt.z) || 0}" title="Z" aria-label="Point ${idx + 1} Z" />
+            <button class="danger" title="Remove Point" ${p.points.length <= 2 ? 'disabled' : ''}>×</button>
+          `;
+          const inputs = wRow.querySelectorAll('input');
+          ['x', 'y', 'z'].forEach((ax, i) => {
+            inputs[i].onchange = (e) => { pt[ax] = parseFloat(e.target.value) || 0; buildComponentMesh(comp); };
+          });
+          wRow.querySelector('button').onclick = () => {
+            if (p.points.length > 2) {
+              p.points.splice(idx, 1);
+              buildComponentMesh(comp);
+              renderInspector();
+            }
+          };
+          container.appendChild(wRow);
+        });
+
+        const addPtBtn = document.createElement('button');
+        addPtBtn.textContent = '+ Add 3D Waypoint';
+        addPtBtn.onclick = () => {
+          const last = p.points[p.points.length - 1];
+          p.points.push({ x: (Number(last.x) || 0) + 80, y: Number(last.y) || 0, z: (Number(last.z) || 0) + 40 });
+          buildComponentMesh(comp);
+          renderInspector();
+        };
+        container.appendChild(addPtBtn);
+      } else if (comp.type === 'ptz_wall_bracket') {
+        const bracketConfig = p;
+        const isThree = () => Number(bracketConfig.cameraCount) === 3;
+
+        const modeRow = document.createElement('div');
+        modeRow.className = 'control-row';
+        modeRow.innerHTML = `<label>Camera Configuration</label>
+          <div class="seg" role="radiogroup" aria-label="Camera configuration">
+            <button id="ptz-mode-1" role="radio" data-count="1">1 PTZ Camera</button>
+            <button id="ptz-mode-3" role="radio" data-count="3">3 PTZ Cameras</button>
+          </div>`;
+        container.appendChild(modeRow);
+
+        const branchRows = [];
+        function addSliderNum(key, label, min, max, step, unit, branchOnly = false) {
+          const row = document.createElement('div');
+          row.className = 'control-row';
+          row.innerHTML = `<label for="ptz-num-${key}">${label} (${unit})</label>
+            <div class="slider-num">
+              <input type="range" id="ptz-range-${key}" min="${min}" max="${max}" step="${step}" value="${bracketConfig[key]}" aria-label="${label}" />
+              <input type="number" id="ptz-num-${key}" min="${min}" max="${max}" step="${step}" value="${bracketConfig[key]}" />
+            </div>`;
+          const range = row.querySelector('input[type=range]');
+          const num = row.querySelector('input[type=number]');
+          const apply = (raw, fromNum) => {
+            let v = parseFloat(raw);
+            if (!Number.isFinite(v)) v = bracketConfig[key];
+            v = Math.min(max, Math.max(min, v));
+            bracketConfig[key] = v;
+            range.value = v;
+            if (!fromNum || String(num.value) !== String(v)) num.value = v;
+            buildComponentMesh(comp);
+          };
+          range.oninput = (e) => apply(e.target.value, false);
+          num.onchange = (e) => apply(e.target.value, true);
+          container.appendChild(row);
+          if (branchOnly) branchRows.push(row);
+        }
+
+        addSliderNum('mainArmLength', 'Main Arm Extension', 800, 1500, 10, 'mm');
+        addSliderNum('bracketHeight', 'Bracket Triangle Height', 250, 600, 10, 'mm');
+        addSliderNum('branchAngle', 'Angle Between Cameras', 45, 120, 1, '°', true);
+        addSliderNum('branchLength', 'Side Branch Leg Length', 250, 800, 10, 'mm', true);
+        addSliderNum('cameraDiameter', 'PTZ Dome Clearance Dia.', 150, 350, 10, 'mm');
+
+        const readout = document.createElement('div');
+        readout.className = 'ptz-readout';
+        readout.id = 'ptz-readout';
+        container.appendChild(readout);
+
+        const syncMode = () => {
+          const three = isThree();
+          const b1 = document.getElementById('ptz-mode-1'), b3 = document.getElementById('ptz-mode-3');
+          if (b1) { b1.classList.toggle('active', !three); b1.setAttribute('aria-checked', String(!three)); }
+          if (b3) { b3.classList.toggle('active', three); b3.setAttribute('aria-checked', String(three)); }
+          branchRows.forEach(row => {
+            row.classList.toggle('disabled', !three);
+            row.querySelectorAll('input').forEach(inp => { inp.disabled = !three; });
+          });
+        };
+        modeRow.querySelectorAll('button').forEach(btn => {
+          btn.onclick = () => {
+            bracketConfig.cameraCount = Number(btn.dataset.count);
+            syncMode();
+            buildComponentMesh(comp);
+          };
+        });
+        syncMode();
+        updatePtzReadout(comp);
+      }
+      updatePartMass(comp);
+    }
+
+    function updatePartMass(comp) {
+      const el = document.getElementById('part-mass');
+      if (!el || !comp) return;
+      const g = (comp.volumeMM3 || 0) * (MATERIALS[comp.params.material]?.density || 0.0027);
+      el.textContent = g >= 1000 ? (g / 1000).toFixed(2) + ' kg' : Math.round(g) + ' g';
+    }
+
+    function updatePtzReadout(comp) {
+      const el = document.getElementById('ptz-readout');
+      if (!el || !comp || comp.type !== 'ptz_wall_bracket') return;
+      const v = comp.validation || validatePtzBracket(comp.params);
+      const mm = (n) => `${Math.round(n)} mm`;
+      const line = (ok, label, value, need) => `<div class="${ok ? '' : 'bad'}">${label}: <b>${mm(value)}</b> (min ${mm(need)})</div>`;
+      el.innerHTML =
+        (v.three
+          ? line(v.chord >= v.needSpacing, 'Chord d = 2·L·sin(θ/2)', v.chord, v.needSpacing) +
+            line(v.hubToSide >= v.needSpacing, 'Centre-to-side dome spacing', v.hubToSide, v.needSpacing) +
+            line(v.sideToSide >= v.needSpacing, 'Side-to-side dome spacing', v.sideToSide, v.needSpacing)
+          : '') +
+        line(v.okWall, 'Side dome centre to wall', v.wallReach, v.needWall) +
+        (v.ok ? '' : `<div class="ptz-badge">${PTZ_WARNING}</div>`);
+    }
+
+    function updatePtzWarning() {
+      const badge = document.getElementById('ptz-warning');
+      if (!badge) return;
+      const failing = components.some(c => c.type === 'ptz_wall_bracket' && c.validation && !c.validation.ok);
+      badge.textContent = failing ? PTZ_WARNING : '';
+      badge.hidden = !failing;
+    }
+
+    function syncTransformInputs(comp) {
+      ['x', 'y', 'z'].forEach(axis => {
+        const pEl = document.getElementById(`pos-${axis}`);
+        const rEl = document.getElementById(`rot-${axis}`);
+        if (pEl) pEl.value = comp.position[axis];
+        if (rEl) rEl.value = comp.rotation[axis];
+      });
+    }
+
+    function updateStats() {
+      document.getElementById('stat-parts').textContent = components.length;
+      let totalGrams = 0;
+      const box = new THREE.Box3();
+
+      components.forEach(c => {
+        const density = MATERIALS[c.params.material]?.density || 0.0027;
+        totalGrams += (c.volumeMM3 || 0) * density;
+        box.expandByObject(c.group);
+      });
+
+      document.getElementById('stat-mass').textContent = totalGrams >= 1000
+        ? (totalGrams / 1000).toFixed(2) + ' kg'
+        : Math.round(totalGrams) + ' g';
+
+      if (components.length > 0 && !box.isEmpty()) {
+        const size = new THREE.Vector3();
+        box.getSize(size);
+        document.getElementById('stat-bbox').textContent = `${Math.round(size.x)} × ${Math.round(size.y)} × ${Math.round(size.z)} mm`;
+      } else {
+        document.getElementById('stat-bbox').textContent = '0 × 0 × 0 mm';
+      }
+      if (selectedId) {
+        const sel = components.find(c => c.id === selectedId);
+        updatePartMass(sel);
+        updatePtzReadout(sel);
+      }
+      updatePtzWarning();
+    }
+
+    // ==========================================
+    // 7. TOOLBAR, CAMERA VIEWS & EXPORT (STL / JSON)
+    // ==========================================
+    document.getElementById('btn-translate').onclick = () => {
+      transformControls.setMode('translate');
+      document.getElementById('btn-translate').classList.add('active');
+      document.getElementById('btn-rotate').classList.remove('active');
+    };
+
+    document.getElementById('btn-rotate').onclick = () => {
+      transformControls.setMode('rotate');
+      document.getElementById('btn-rotate').classList.add('active');
+      document.getElementById('btn-translate').classList.remove('active');
+    };
+
+    document.getElementById('btn-snap').onclick = (e) => {
+      snapEnabled = !snapEnabled;
+      transformControls.setTranslationSnap(snapEnabled ? 10 : null);
+      transformControls.setRotationSnap(snapEnabled ? THREE.MathUtils.degToRad(15) : null);
+      e.currentTarget.classList.toggle('active', snapEnabled);
+      e.currentTarget.textContent = snapEnabled ? 'Snap: 10mm / 15°' : 'Snap: Free';
+    };
+
+    function assemblyBounds() {
+      const box = new THREE.Box3();
+      components.forEach(c => box.expandByObject(c.group));
+      return box;
+    }
+
+    window.setCameraView = function(view) {
+      const box = assemblyBounds();
+      const center = box.isEmpty() ? new THREE.Vector3(0, 40, 0) : box.getCenter(new THREE.Vector3());
+      const radius = box.isEmpty() ? 200 : box.getBoundingSphere(new THREE.Sphere()).radius;
+      const dist = Math.max(300, radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.1);
+      orbitControls.target.copy(center);
+      const dirs = {
+        iso: new THREE.Vector3(0.7, 0.6, 0.8),
+        front: new THREE.Vector3(0, 0, 1),
+        right: new THREE.Vector3(1, 0, 0),
+        top: new THREE.Vector3(0, 1, 0.0001)
+      };
+      camera.position.copy(center).addScaledVector(dirs[view].normalize(), dist);
+      orbitControls.update();
+    };
+    window.frameAll = () => setCameraView('iso');
+
+    window.exportProjectJSON = async function() {
+      await downloadsReady;
+      const data = components.map(c => ({
+        type: c.type,
+        name: c.name,
+        params: c.params,
+        position: c.position,
+        rotation: c.rotation
+      }));
+      await saveFile('rigforge_assembly.json', JSON.stringify(data, null, 2), 'application/json');
+    };
+
+    window.importProjectJSON = function(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = JSON.parse(e.target.result);
+          if (!Array.isArray(data)) throw new Error('not an array');
+          const valid = data.filter(item => item && DEFAULT_PARAMS[item.type] && item.params && typeof item.params === 'object');
+          if (valid.length === 0) throw new Error('no parts');
+
+          [...components].forEach(c => deleteComponent(c.id));
+          const num = (v) => Number(v) || 0;
+          valid.forEach(item => {
+            // Fill in any parameters missing from older files
+            const params = { ...JSON.parse(JSON.stringify(DEFAULT_PARAMS[item.type])), ...item.params };
+            if (!MATERIALS[params.material]) params.material = DEFAULT_PARAMS[item.type].material;
+            createComponent({
+              type: item.type,
+              name: String(item.name || params.label),
+              params,
+              position: { x: num(item.position?.x), y: num(item.position?.y), z: num(item.position?.z) },
+              rotation: { x: num(item.rotation?.x), y: num(item.rotation?.y), z: num(item.rotation?.z) }
+            });
+          });
+          selectComponent(null);
+          renderOutliner();
+          updateStats();
+          frameAll();
+          const skipped = data.length - valid.length;
+          toast(`Loaded ${valid.length} part${valid.length === 1 ? '' : 's'}${skipped ? `, skipped ${skipped} unknown` : ''}.`);
+        } catch (err) {
+          toast('That file is not a valid RigForge JSON project.', true);
+        }
+        event.target.value = '';
+      };
+      reader.readAsText(file);
+    };
+
+    // Dependency-free binary STL exporter (writes straight into the buffer)
+    window.exportBinarySTL = async function() {
+      if (components.length === 0) {
+        toast('Add at least one component before exporting STL.', true);
+        return;
+      }
+      await downloadsReady;
+
+      const geoms = [];
+      let triCount = 0;
+      components.forEach(comp => {
+        comp.group.updateMatrixWorld(true);
+        comp.group.traverse(child => {
+          if (!child.isMesh || !child.geometry) return;
+          const geom = child.geometry.index ? child.geometry.toNonIndexed() : child.geometry.clone();
+          geom.applyMatrix4(child.matrixWorld);
+          geoms.push(geom);
+          triCount += Math.floor(geom.attributes.position.count / 3);
+        });
+      });
+
+      const buffer = new ArrayBuffer(84 + triCount * 50);
+      const view = new DataView(buffer);
+      const header = 'RigForge 3D Binary STL Export (mm)';
+      for (let i = 0; i < header.length; i++) view.setUint8(i, header.charCodeAt(i));
+      view.setUint32(80, triCount, true);
+
+      const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3();
+      const cb = new THREE.Vector3(), ab = new THREE.Vector3();
+      let offset = 84;
+      const f = (v) => { view.setFloat32(offset, v, true); offset += 4; };
+
+      geoms.forEach(geom => {
+        const pos = geom.attributes.position;
+        for (let i = 0; i + 2 < pos.count; i += 3) {
+          vA.fromBufferAttribute(pos, i);
+          vB.fromBufferAttribute(pos, i + 1);
+          vC.fromBufferAttribute(pos, i + 2);
+          cb.subVectors(vC, vB);
+          ab.subVectors(vA, vB);
+          cb.cross(ab).normalize();
+          f(cb.x || 0); f(cb.y || 0); f(cb.z || 0);
+          f(vA.x); f(vA.y); f(vA.z);
+          f(vB.x); f(vB.y); f(vB.z);
+          f(vC.x); f(vC.y); f(vC.z);
+          view.setUint16(offset, 0, true); offset += 2;
+        }
+        geom.dispose();
+      });
+
+      await saveFile('rigforge_3d_assembly.stl', new Blob([buffer], { type: 'model/stl' }), 'model/stl');
+    };
+
+    window.addEventListener('keydown', (e) => {
+      const tag = e.target.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      const k = e.key.toLowerCase();
+      if (k === 'w') document.getElementById('btn-translate').click();
+      if (k === 'e') document.getElementById('btn-rotate').click();
+      if (k === 'f') frameAll();
+      if (k === 'd' && selectedId) duplicateComponent(selectedId);
+      if (k === 'escape') selectComponent(null);
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
+        e.preventDefault();
+        deleteComponent(selectedId);
+      }
+    });
+
+    function onResize() {
+      const w = viewport.clientWidth, h = viewport.clientHeight;
+      if (!w || !h) return;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+    const viewportObserver = new ResizeObserver(onResize);
+    viewportObserver.observe(viewport);
+
+    // Starter rig: cheese plate + elbow pipe
+    const plate = addComponent('cheese_plate');
+    plate.position = { x: 0, y: 120, z: 0 };
+    plate.group.position.set(0, 120, 0);
+
+    const pipe = addComponent('bent_pipe');
+    pipe.position = { x: -80, y: 40, z: 0 };
+    pipe.group.position.set(-80, 40, 0);
+
+    selectComponent(plate.id);
+    updateStats();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      orbitControls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
